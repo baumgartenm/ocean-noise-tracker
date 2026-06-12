@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ocean Noise Management</title>
+    <style>
+        /* CSS resets and core full-screen setup */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            /* Light ocean gradient with underwater texture and sun rays */
+            background: 
+                radial-gradient(circle at 50% -20%, rgba(255, 255, 255, 0.6) 0%, transparent 40%),
+                repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 2px, transparent 2px, transparent 15px),
+                repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.05) 0px, rgba(255, 255, 255, 0.05) 2px, transparent 2px, transparent 20px),
+                linear-gradient(180deg, #4facfe 0%, #00f2fe 40%, #008cb3 100%);
+            color: #fff;
+            position: relative;
+        }
+
+        /* Container for all spawned sea life */
+        #ocean-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none; /* Let clicks pass through */
+        }
+
+        /* Glassmorphism Dashboard Panel */
+        #dashboard {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 320px;
+            background: rgba(10, 30, 60, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 24px;
+            z-index: 10;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .dashboard-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #82cfff;
+            text-align: center;
+        }
+
+        .counter-container {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 10px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px;
+        }
+
+        #sea-life-count {
+            font-size: 3.5rem;
+            font-weight: bold;
+            line-height: 1;
+            color: #00ffcc;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+        }
+
+        .control-group {
+            margin-bottom: 18px;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            margin-bottom: 6px;
+            color: #b3e0ff;
+        }
+
+        input[type=range] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #00ffcc;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background-color: #00ffcc;
+            color: #003322;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: #00ccaa;
+            transform: translateY(-2px);
+        }
+
+        button.active {
+            background-color: #ff4d4d;
+            color: white;
+        }
+
+        button.active:hover {
+            background-color: #cc0000;
+        }
+
+        /* Visual Feedback Meters */
+        .meter-container {
+            height: 12px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 5px;
+            position: relative;
+        }
+
+        #volume-bar {
+            height: 100%;
+            width: 0%;
+            background: #00ffcc;
+            transition: width 0.1s ease-out, background-color 0.1s;
+        }
+
+        #threshold-marker {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: red;
+            z-index: 2;
+        }
+
+        #timer-bar {
+            height: 100%;
+            width: 0%;
+            background: #ffaa00;
+        }
+
+        /* Sea Life Emoji Styles */
+        .sea-life {
+            position: absolute;
+            user-select: none;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.4));
+            will-change: transform;
+        }
+
+        .swimming-wrapper-lr {
+            position: absolute;
+            left: -150px;
+            animation: swim-lr linear infinite;
+        }
+        
+        /* Most fish emojis face left. To make them swim Right, we flip them horizontally */
+        .swimming-wrapper-lr .sprite {
+            transform: scaleX(-1);
+        }
+
+        .swimming-wrapper-rl {
+            position: absolute;
+            right: -150px;
+            animation: swim-rl linear infinite;
+        }
+
+        .static-life {
+            bottom: 0;
+            transform-origin: bottom center;
+            animation: sway 4s ease-in-out infinite alternate;
+        }
+
+        /* Animations */
+        @keyframes swim-lr {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(100vw + 300px)); }
+        }
+
+        @keyframes swim-rl {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(-100vw - 300px)); }
+        }
+
+        @keyframes sway {
+            from { transform: rotate(-5deg); }
+            to { transform: rotate(5deg); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Looping Ocean Sounds -->
+    <audio id="bg-audio" src="https://upload.wikimedia.org/wikipedia/commons/f/f1/Oceanwavescrushing.ogg" loop preload="auto"></audio>
+
+    <div id="ocean-container"></div>
+
+    <div id="dashboard">
+        <div class="dashboard-title">Ocean Classroom</div>
+        
+        <div class="counter-container">
+            <div id="sea-life-count">0</div>
+            <div style="font-size: 0.8rem; color: #82cfff;">Total Sea Life</div>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <span>Volume Threshold</span>
+                <span id="threshold-val">50%</span>
+            </label>
+            <input type="range" id="threshold-slider" min="1" max="100" value="50">
+            <div class="meter-container">
+                <div id="threshold-marker" style="left: 50%;"></div>
+                <div id="volume-bar"></div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <span>Quiet Time Required</span>
+                <span id="interval-val">5s</span>
+            </label>
+            <input type="range" id="interval-slider" min="1" max="30" value="5">
+            <div class="meter-container" title="Progress towards next sea life">
+                <div id="timer-bar"></div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <span>Ocean Waves Audio</span>
+                <span id="audio-val">30%</span>
+            </label>
+            <input type="range" id="audio-slider" min="0" max="100" value="30">
+        </div>
+
+        <button id="toggle-mic">Start Mic & Audio</button>
+    </div>
+
+    <script>
+        // --- State Variables ---
+        let isListening = false;
+        let audioContext = null;
+        let analyser = null;
+        let microphone = null;
+        let animationFrameId = null;
+        
+        let targetIntervalMs = 5000; // Time needed to stay quiet (in milliseconds)
+        let currentQuietTime = 0; // Elapsed quiet time
+        let lastFrameTime = 0;
+        let seaLifeCount = 0;
+
+        // --- DOM Elements ---
+        const btnToggleMic = document.getElementById('toggle-mic');
+        const oceanContainer = document.getElementById('ocean-container');
+        const bgAudio = document.getElementById('bg-audio');
+        
+        // Displays
+        const countDisplay = document.getElementById('sea-life-count');
+        const volumeBar = document.getElementById('volume-bar');
+        const timerBar = document.getElementById('timer-bar');
+        const thresholdMarker = document.getElementById('threshold-marker');
+        
+        // Sliders & Labels
+        const thresholdSlider = document.getElementById('threshold-slider');
+        const thresholdVal = document.getElementById('threshold-val');
+        const intervalSlider = document.getElementById('interval-slider');
+        const intervalVal = document.getElementById('interval-val');
+        const audioSlider = document.getElementById('audio-slider');
+        const audioVal = document.getElementById('audio-val');
+
+        // --- Sea Life Assets ---
+        const swimmingEmojis = ['🐳', '🐋', '🐬', '🐟', '🐠', '🐡', '🦈', '🐙', '🪼', '🦀', '🦞', '🦐', '🦑'];
+        const staticEmojis = ['🐚', '🪸'];
+
+        // --- Initialization & Event Listeners ---
+        bgAudio.volume = 0.3; // Match default slider
+
+        thresholdSlider.addEventListener('input', (e) => {
+            thresholdVal.textContent = e.target.value + '%';
+            thresholdMarker.style.left = e.target.value + '%';
+        });
+
+        intervalSlider.addEventListener('input', (e) => {
+            intervalVal.textContent = e.target.value + 's';
+            targetIntervalMs = parseInt(e.target.value) * 1000;
+            currentQuietTime = 0; // Reset timer on change
+            timerBar.style.width = '0%';
+        });
+
+        audioSlider.addEventListener('input', (e) => {
+            audioVal.textContent = e.target.value + '%';
+            bgAudio.volume = e.target.value / 100;
+        });
+
+        btnToggleMic.addEventListener('click', toggleTracking);
+
+        // --- Core Audio Processing Logic ---
+        async function toggleTracking() {
+            if (isListening) {
+                stopTracking();
+            } else {
+                await startTracking();
+            }
+        }
+
+        async function startTracking() {
+            try {
+                // 1. Request microphone access
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } 
+                });
+
+                // 2. Initialize the Audio Context (must be done after user gesture)
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // 3. Create an Analyser Node to extract frequency data
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 256; // Defines array size (128 data points). Lower = faster, less precise.
+
+                // 4. Connect microphone stream to the analyser
+                microphone = audioContext.createMediaStreamSource(stream);
+                microphone.connect(analyser);
+                // Note: We deliberately DO NOT connect the analyser to audioContext.destination 
+                // so we don't hear our own mic input echoing back.
+
+                // Start ocean audio
+                bgAudio.play().catch(e => console.log("Audio play blocked", e));
+
+                // Update UI state
+                isListening = true;
+                btnToggleMic.textContent = "Stop Tracking";
+                btnToggleMic.classList.add('active');
+                
+                // Reset timers and start the monitoring loop
+                lastFrameTime = performance.now();
+                currentQuietTime = 0;
+                monitorAudio();
+
+            } catch (error) {
+                alert("Error accessing microphone: " + error.message);
+                console.error(error);
+            }
+        }
+
+        function stopTracking() {
+            isListening = false;
+            btnToggleMic.textContent = "Start Mic & Audio";
+            btnToggleMic.classList.remove('active');
+            
+            // Cleanup audio processing graph and stream to save resources
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (microphone) microphone.mediaStream.getTracks().forEach(track => track.stop());
+            if (audioContext) audioContext.close();
+            
+            bgAudio.pause();
+            
+            // Reset UI meters
+            volumeBar.style.width = '0%';
+            timerBar.style.width = '0%';
+            currentQuietTime = 0;
+        }
+
+        // --- The Measurement Loop ---
+        function monitorAudio() {
+            if (!isListening) return;
+
+            const now = performance.now();
+            const deltaTime = now - lastFrameTime;
+            lastFrameTime = now;
+
+            // Prepare array for frequency data
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            
+            // Populate array with current mic volume data
+            analyser.getByteFrequencyData(dataArray);
+
+            // Calculate average volume (RMS/Simple Average)
+            let sum = 0;
+            for (let i = 0; i < bufferLength; i++) {
+                sum += dataArray[i];
+            }
+            let average = sum / bufferLength;
+
+            // Map standard byte frequency (0-255) to a 0-100 percentage for UI.
+            // Multiplied by 1.5 to make it slightly more sensitive to background room noise.
+            let volumePercent = Math.min(100, (average / 255) * 100 * 1.5);
+
+            // Update Volume UI
+            volumeBar.style.width = volumePercent + '%';
+            
+            // Check threshold logic
+            const currentThreshold = parseInt(thresholdSlider.value);
+
+            if (volumePercent < currentThreshold) {
+                // Class is quiet! Accumulate time
+                currentQuietTime += deltaTime;
+                volumeBar.style.backgroundColor = '#00ffcc'; // Green-ish indicating good
+                
+                if (currentQuietTime >= targetIntervalMs) {
+                    // Goal Reached!
+                    spawnSeaLife();
+                    currentQuietTime = 0; // Reset timer for next reward
+                }
+            } else {
+                // Class is too loud! Reset timer immediately
+                currentQuietTime = 0;
+                volumeBar.style.backgroundColor = '#ff4d4d'; // Red indicating too loud
+            }
+
+            // Update Progress Bar UI
+            const progress = Math.min(100, (currentQuietTime / targetIntervalMs) * 100);
+            timerBar.style.width = progress + '%';
+
+            // Loop continuously synced with browser paint frames
+            animationFrameId = requestAnimationFrame(monitorAudio);
+        }
+
+        // --- Spawning Visuals ---
+        function spawnSeaLife() {
+            seaLifeCount++;
+            countDisplay.textContent = seaLifeCount;
+
+            const isStatic = Math.random() < 0.10; // 10% chance for static bottom dwelling life
+
+            const el = document.createElement('div');
+            el.classList.add('sea-life');
+            
+            // Randomize size slightly for variety
+            const size = 2.5 + Math.random() * 2; // Between 2.5rem and 4.5rem
+            el.style.fontSize = size + 'rem';
+
+            if (isStatic) {
+                // Spawn Coral or Shell on the bottom
+                const emoji = staticEmojis[Math.floor(Math.random() * staticEmojis.length)];
+                el.innerText = emoji;
+                el.classList.add('static-life');
+                // Random horizontal position, keeping it within bounds
+                el.style.left = (Math.random() * 90 + 5) + 'vw'; 
+                
+                oceanContainer.appendChild(el);
+            } else {
+                // Spawn swimming sea life
+                const emoji = swimmingEmojis[Math.floor(Math.random() * swimmingEmojis.length)];
+                
+                // Determine direction (Left to Right, or Right to Left)
+                const isLeftToRight = Math.random() > 0.5;
+                
+                // Random vertical depth (avoiding very top UI and very bottom static areas)
+                const topPosition = 15 + Math.random() * 70; 
+                el.style.top = topPosition + 'vh';
+
+                // Random speed (Duration of animation loop)
+                const duration = 15 + Math.random() * 25; // 15 to 40 seconds across screen
+                el.style.animationDuration = duration + 's';
+
+                // Inner sprite to hold emoji, handling horizontal flips
+                const sprite = document.createElement('div');
+                sprite.className = 'sprite';
+                sprite.innerText = emoji;
+                el.appendChild(sprite);
+
+                if (isLeftToRight) {
+                    el.classList.add('swimming-wrapper-lr');
+                } else {
+                    el.classList.add('swimming-wrapper-rl');
+                }
+
+                oceanContainer.appendChild(el);
+            }
+        }
+    </script>
+</body>
+</html>
